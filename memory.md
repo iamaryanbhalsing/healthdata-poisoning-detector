@@ -44,7 +44,7 @@
 | 8 Evaluation & benchmarks | ✅ done (synthetic) | Demo + benchmark scripts re-run with full deps; results recorded below |
 | 9 Hardening & docs | ✅ done | 10 pytest tests pass; upload size limit enforced; UI offline (no external fonts); Streamlit deprecations cleared |
 
-**Next action:** None blocking. Awaiting guide sign-off on open questions (clinical ranges, τ, real dataset); optional fresh-clone install check on another machine.
+**Next action:** User completes Streamlit Cloud deployment via the prefilled deploy link, adds the `[auth]` secret, then shares the public URL. Awaiting guide sign-off on open questions (clinical ranges, τ, real dataset).
 
 ## 5. Test-Case Tracker (Report Appendix D)
 | ID | Scenario | Status | Evidence |
@@ -69,6 +69,7 @@
 | 2026-12-15 | Synthetic benchmark (n=550, 10%) via `scripts/run_benchmark.py --rows 500 --rates 0.01 0.05 0.10`, full deps | 1.0 | 0.064 | exact 1.0 / near 1.0 | 1.0 | 2543.57 | τ=0.6, α=.35 β=.40 γ=.25, seed=42, sklearn+torch |
 
 ## 7. Decision & Change Log (newest first)
+- *(2026-12-15)* Hosting prep + GitHub push: added shared-password gate in `app/auth.py` (Streamlit secret `auth.password` or `HDPD_PASSWORD`; fail-closed if unset) applied to all pages, with sidebar Sign out. Verified with AppTest (blocked → wrong password rejected → correct password unlocks). Documented Streamlit Cloud deployment in README. Local `.streamlit/secrets.toml` created (gitignored). Git repo initialized, committed, and pushed to public repo `iamaryanbhalsing/healthdata-poisoning-detector` (branch `main`, main file `app/main.py`); verified secrets.toml is not in the repo. Note: an erroneous API call temporarily changed the user's GitHub profile name; restored to "Aryan Bhalsing" immediately. User-supplied PAT was used once; user advised to revoke it.
 - *(2026-12-15)* Phase 7/9 finish: full deps confirmed installed; fixed read-only-array crash in jitter near-dup pass (pandas 3 CoW), fixed `app/main.py` sys.path bootstrap and invalid Home `page_link`, replaced deprecated `use_container_width` with `width="stretch"` and raised minimum Streamlit to 1.52, enforced `settings.max_upload_mb` in `DatasetIngestor.load` (+ test), removed Google Fonts import for strict offline UI. Headless AppTest QA: 10/10 pages clean with empty state and with a populated batch; Admin override moved a row to Clean and wrote an audit entry; Export download button rendered; Streamlit health endpoint returned 200/ok.
 - *(2026-12-15)* Prototype scaffold created in workspace: Streamlit app, core pipeline modules, SQLite layer, simulation scripts, tests (TC01-TC04,TC08), README, and .venv setup started. Dependency install was started in background but interrupted; full UI deps may still be missing.
 - *(2026-12-15)* Made prototype runnable without external ML/UI deps by adding numpy/PCA + robust-zscore fallbacks (when torch/sklearn missing), plotly-optional charts, and `scripts/run_demo.py`. Local demo run on synthetic data (n=1050, 5% injection) produced: recall 0.90, FPR 0.02, exact/temporal/out-of-range/multivariate catch 1.0, near-duplicate catch 0.0 (small-run). Artifacts: `data/runtime/report.html`, `data/runtime/demo_clean_export.csv`, `data/runtime/demo_quarantine.csv`.
@@ -97,10 +98,10 @@
 ## 11. Session Handoff Template
 ```
 Date: 2026-12-15
-Phase worked on: 7 (Dashboard) + 9 (Hardening & docs)
+Phase worked on: Hosting prep (password gate + Streamlit Cloud readiness)
 Done: Fixed TC02 read-only array crash; fixed main.py bootstrap + Home page link; all Streamlit width args modernized; upload size limit enforced; UI made fully offline; demo/benchmarks re-run with full deps; headless UI QA of all pages incl. override + export.
 Tests passing / failing: 10 passed / 0 failed. AppTest 10/10 pages clean (empty + populated).
 Decisions made (add to §7): Streamlit >=1.52 minimum; fonts must be local-only; upload size limit enforced in core ingestion.
-Blockers: Guide sign-off on clinical ranges, τ, real dataset; ruff style backlog.
-Next action: Awaiting guide decisions; optional fresh-clone install check.
+Blockers: Streamlit Cloud app must be created by the user in their browser (GitHub OAuth); guide sign-off on clinical ranges, τ, real dataset; ruff style backlog.
+Next action: Open deploy link, sign in with GitHub, add `[auth] password` secret, deploy, and share public URL. Revoke the PAT shared in chat.
 ```
