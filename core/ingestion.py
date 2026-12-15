@@ -48,6 +48,20 @@ class DatasetIngestor:
                 return None
         return None
 
+    @staticmethod
+    def _validate_dataframe(df: pd.DataFrame) -> pd.DataFrame:
+        """Apply the same sanity checks to loaded CSVs and in-memory DataFrames."""
+        if df.empty:
+            raise IngestError("The file has no data rows. Add at least one record and upload again.")
+        # Drop completely empty columns created by trailing commas
+        df = df.dropna(axis=1, how="all")
+        if df.columns.empty:
+            raise IngestError("No columns were found. Add a header row with column names and upload again.")
+        if df.columns.duplicated().any():
+            dupes = df.columns[df.columns.duplicated()].tolist()
+            raise IngestError(f"Duplicate column names found: {dupes}. Rename them and upload again.")
+        return df
+
     def load(self, source: Any, filename: str = "upload.csv") -> pd.DataFrame:
         """Load a CSV from a path, bytes, or file-like object."""
         name = filename.lower()
@@ -83,17 +97,7 @@ class DatasetIngestor:
         except Exception as exc:
             raise IngestError(f"Could not read the file: {exc}") from exc
 
-        if df.empty:
-            raise IngestError("The file has no data rows. Add at least one record and upload again.")
-        # Drop completely empty columns created by trailing commas
-        df = df.dropna(axis=1, how="all")
-        if df.columns.empty:
-            raise IngestError("No columns were found. Add a header row with column names and upload again.")
-        # Guard against duplicate column names
-        if df.columns.duplicated().any():
-            dupes = df.columns[df.columns.duplicated()].tolist()
-            raise IngestError(f"Duplicate column names found: {dupes}. Rename them and upload again.")
-        return df
+        return self._validate_dataframe(df)
 
     def apply_schema_map(self, df: pd.DataFrame, schema_map: SchemaMap) -> tuple[pd.DataFrame, IngestReport]:
         missing = schema_map.missing_required()
@@ -182,7 +186,8 @@ class DatasetIngestor:
         return out, report
 
     def ingest(self, source: Any, schema_map: SchemaMap, filename: str = "upload.csv") -> tuple[pd.DataFrame, IngestReport]:
-        df = self.load(source, filename=filename)
+        # The UI keeps uploaded/demo data in session state as a DataFrame, so accept it directly.
+        df = self._validate_dataframe(source.copy()) if isinstance(source, pd.DataFrame) else self.load(source, filename=filename)
         mapped, _ = self.apply_schema_map(df, schema_map)
         normalized, report = self.normalize(mapped, schema_map)
         report.rows = len(normalized)

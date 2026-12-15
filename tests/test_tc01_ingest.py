@@ -34,3 +34,14 @@ def test_tc01_ingest_valid_csv(tmp_path):
     assert report.rows == 2
     assert out["record_id"].notna().all()
     assert pd.api.types.is_numeric_dtype(out["hr"])
+
+
+def test_tc01_ingest_accepts_in_memory_dataframe():
+    """Schema Map passes session-state DataFrames, not file paths."""
+    df = pd.DataFrame({"record_id": ["r1"], "patient_id": ["p1"], "hr": [80]})
+    smap = SchemaMap(record_id="record_id", patient_id="patient_id", hr="hr")
+    out, report = DatasetIngestor().ingest(df, smap)
+
+    assert report.rows == 1
+    assert out["record_id"].iloc[0] == "r1"
+    assert out["hr"].iloc[0] == 80.0
