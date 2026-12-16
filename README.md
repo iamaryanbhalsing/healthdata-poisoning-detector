@@ -13,6 +13,7 @@ A local-first pre-processing firewall for tabular medical data. It sits between 
 | **SDGs** | 3 (primary), 9, 16 |
 | **Repository** | https://github.com/iamaryanbhalsing/healthdata-poisoning-detector |
 | **Status** | Prototype complete: all 10 tests pass, dashboard QA'd, benchmarks recorded on synthetic data |
+| **Documentation** | https://drive.google.com/file/d/1-HP2FFE1zXCpg6WnrpCwDxtWhshYjhT3/view?usp=sharing |
 
 ---
 
