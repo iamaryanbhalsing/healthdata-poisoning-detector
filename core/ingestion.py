@@ -63,7 +63,9 @@ class DatasetIngestor:
         return df
 
     def load(self, source: Any, filename: str = "upload.csv") -> pd.DataFrame:
-        """Load a CSV from a path, bytes, or file-like object."""
+        """Load a CSV from a path, bytes, file-like object, or an in-memory DataFrame."""
+        if isinstance(source, pd.DataFrame):
+            return self._validate_dataframe(source.copy())
         name = filename.lower()
         if not name.endswith(".csv"):
             raise IngestError("Only CSV files are supported in this prototype. Please upload a .csv file.")
