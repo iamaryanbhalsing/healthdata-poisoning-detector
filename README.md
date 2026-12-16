@@ -9,7 +9,7 @@ A local-first pre-processing firewall for tabular medical data. It sits between 
 | **Project** | SY B.Tech Computer Engineering Minor Project (design phase Sem III, 2026–27; prototype = implementation phase) |
 | **Institute** | MIT Academy of Engineering, Alandi (D), Pune |
 | **Team** | Aryan Bhalsing · Amit Dangat · Narendra Lipane · Mahendra Sangade |
-| **Guide** | Mr. Krunal B. Pawar · **Coordinator:** Dr. Padma Nimbhore · **HOD:** Dr. P. D. Ganjewar |
+| **Guide** | Mr. Krunal B. Pawar Sir · **Coordinator:** Dr. Padma Nimbhore Mam · **HOD:** Dr. P. D. Ganjewar Sir |
 | **SDGs** | 3 (primary), 9, 16 |
 | **Repository** | https://github.com/iamaryanbhalsing/healthdata-poisoning-detector |
 | **Status** | Prototype complete: all 10 tests pass, dashboard QA'd, benchmarks recorded on synthetic data |
