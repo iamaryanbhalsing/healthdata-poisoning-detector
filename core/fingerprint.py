@@ -67,42 +67,48 @@ def flag_near_duplicates_by_jitter(
     for i, k in enumerate(grp.tolist()):
         groups.setdefault(k, []).append(i)
 
-    num = out[numeric_cols].apply(pd.to_numeric, errors="coerce") if numeric_cols else pd.DataFrame(index=out.index)
-    for _, idxs in groups.items():
-        if len(idxs) < 2:
-            continue
-        for a in range(len(idxs)):
-            i = idxs[a]
-            for b in range(a + 1, len(idxs)):
-                j = idxs[b]
-                if numeric_cols:
-                    vi = num.iloc[i]
-                    vj = num.iloc[j]
-                    # require both present for at least some fields and all present close
-                    present = vi.notna() & vj.notna()
-                    if present.sum() < min(3, len(numeric_cols)):
+    num = out[numeric_cols].apply(pd.to_numeric, errors="coerce") if numeric_cols else None
+    if num is not None and not num.empty:
+        values = num.to_numpy(dtype=float)
+        m = values.shape[1]
+        required = min(3, m)
+        for _, idxs in groups.items():
+            g = len(idxs)
+            if g < 2:
+                continue
+            # Chunked vectorized comparison: avoids Python pair loops that freeze the UI
+            # when many rows share the same key fields (e.g. missing timestamps).
+            grp_values = values[idxs]
+            block = 128
+            for start in range(0, g, block):
+                end = min(start + block, g)
+                a = grp_values[start:end]
+                b = grp_values
+                present_both = np.isfinite(a)[:, None, :] & np.isfinite(b)[None, :, :]
+                absdiff = np.abs(a[:, None, :] - b[None, :, :])
+                denom = np.abs(b)[None, :, :]
+                safe_denom = np.where(denom > 0, denom, 1.0)
+                close = np.where(denom > 0, absdiff / safe_denom <= rel_tol, absdiff <= 1e-9)
+                close = np.where(present_both, close, True)
+                valid = (
+                    close.all(axis=2)
+                    & (present_both.sum(axis=2) >= required)
+                    & np.any((absdiff > 1e-12) & present_both, axis=2)
+                )
+                for k, pos in enumerate(range(start, end)):
+                    row = valid[k].copy()
+                    row[pos] = False
+                    candidates = np.flatnonzero(row)
+                    if not candidates.size:
                         continue
-                    # relative difference; avoid divide by zero
-                    denom = vj.abs().replace(0, np.nan)
-                    rel = ((vi - vj).abs() / denom)
-                    # for zeros, use absolute tolerance
-                    zero_mask = denom.isna() & present
-                    ok = rel[present & ~zero_mask].le(rel_tol).all() if (present & ~zero_mask).any() else True
-                    ok = ok and ((vi[zero_mask] - vj[zero_mask]).abs().le(1e-9).all() if zero_mask.any() else True)
-                    # also ensure at least one value actually differs or very close (to catch jitter copies)
-                    if not ok:
-                        continue
-                    # don't mark exact-identical rows here (exact hash handles that)
-                    if (vi[present] == vj[present]).all():
-                        continue
-                else:
-                    continue
-                is_near[i] = True
-                is_near[j] = True
-                if near_of[i] is None:
-                    near_of[i] = ids[j]
-                if near_of[j] is None:
-                    near_of[j] = ids[i]
+                    i = idxs[pos]
+                    j = idxs[int(candidates[0])]
+                    if not is_near[i]:
+                        is_near[i] = True
+                        is_near[j] = True
+                        near_of[i] = ids[j]
+                        if near_of[j] is None:
+                            near_of[j] = ids[i]
 
     out["is_near_duplicate"] = is_near
     out["near_dup_of"] = near_of
@@ -180,6 +186,10 @@ class LSHFingerprinter:
         for _, idxs in bucket_to_indices.items():
             if len(idxs) < 2:
                 continue
+            # Safety cap: degenerate buckets (e.g. many identical/empty rows) can make
+            # all-pairs O(n^2) and freeze the UI. Large buckets fall back to NN check below.
+            if len(idxs) > 250:
+                continue
             # compare pairs within bucket
             for a_pos in range(len(idxs)):
                 i = idxs[a_pos]
@@ -194,24 +204,34 @@ class LSHFingerprinter:
                         if near_of[j] is None:
                             near_of[j] = record_ids[i]
 
-        # Fallback: for small/medium batches, also catch nearest-neighbor near-dups
-        # missed by bucket collisions (prototype safety net).
+        # Fallback: nearest-neighbor near-dup check (catches misses from bucket collisions).
+        # Chunked matrix math avoids Python row loops that can freeze the UI on larger uploads.
         n = len(out)
         if n <= 5000:
-            # brute-force nearest neighbor in standardized space
-            # (O(n^2) but fine for prototype/demo sizes)
-            for i in range(n):
-                dists = np.linalg.norm(Z - Z[i], axis=1)
-                dists[i] = np.inf
-                j = int(np.argmin(dists))
-                if float(dists[j]) <= eps:
+            Zf = Z.astype(np.float32, copy=False)
+            norms = (Zf * Zf).sum(axis=1)
+            chunk = 128
+            eps2 = float(eps) * float(eps)
+            for start in range(0, n, chunk):
+                end = min(start + chunk, n)
+                block = Zf[start:end]
+                # squared distances: ||a-b||^2 = ||a||^2 + ||b||^2 - 2a.b
+                d2 = norms[start:end, None] + norms[None, :] - 2.0 * (block @ Zf.T)
+                np.maximum(d2, 0.0, out=d2)
+                for k, i in enumerate(range(start, end)):
+                    d2[k, i] = np.inf
+                nn_idx = np.argmin(d2, axis=1)
+                nn_dist2 = d2[np.arange(end - start), nn_idx]
+                hits = np.where(nn_dist2 <= eps2)[0]
+                for k in hits:
+                    i = start + int(k)
+                    j = int(nn_idx[k])
                     is_near[i] = True
                     is_near[j] = True
                     if near_of[i] is None:
                         near_of[i] = record_ids[j]
                     if near_of[j] is None:
                         near_of[j] = record_ids[i]
-
         out["is_near_duplicate"] = is_near
         out["near_dup_of"] = near_of
         # don't mark exact duplicates as "near" only; keep both signals
